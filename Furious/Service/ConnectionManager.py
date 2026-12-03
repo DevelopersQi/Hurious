@@ -74,6 +74,7 @@ import time
 __all__ = ['ConnectionManager', 'ConnectionStartOperation', 'ConnectionStartStage']
 
 logger = logging.getLogger(__name__)
+WINDOWS_TUN_DNS_ERROR = 'Could not configure DNS for the Tun2socks adapter.'
 
 
 @dataclass
@@ -903,6 +904,11 @@ class ConnectionStartOperation(QtCore.QObject):
 
         self._setStage(ConnectionStartStage.ApplyingHostNetwork)
 
+        if not self.manager._configureWindowsTunAdapterDNS():
+            self._fail(WINDOWS_TUN_DNS_ERROR)
+
+            return
+
         userInterfaceName = userPrimaryAdapterInterfaceName()
         alias = (
             userInterfaceName
@@ -925,16 +931,7 @@ class ConnectionStartOperation(QtCore.QObject):
                     False,
                 )
 
-        interfaceDNS = (
-            userTunAdapterInterfaceDNS() or APPLICATION_TUN2SOCKS_INTERFACE_DNS_ADDRESS
-        )
-
         SystemRoutingTable.addRelations()
-        SystemRoutingTable.WIN32SetInterfaceDNS(
-            APPLICATION_TUN2SOCKS_DEVICE_NAME,
-            interfaceDNS,
-            False,
-        )
         SystemRoutingTable.setDeviceGateway(
             APPLICATION_TUN2SOCKS_DEVICE_NAME,
             APPLICATION_TUN2SOCKS_IP_ADDRESS,
@@ -1993,6 +1990,18 @@ class ConnectionManager(Mixins.CleanupOnExit):
 
         return True
 
+    @staticmethod
+    def _configureWindowsTunAdapterDNS() -> bool:
+        """Assign the tunnel's DNS before changing the physical adapter or routes."""
+        interfaceDNS = (
+            userTunAdapterInterfaceDNS() or APPLICATION_TUN2SOCKS_INTERFACE_DNS_ADDRESS
+        )
+        # The new virtual adapter cannot validate reachability until the gateway
+        # and routes are installed; still require Windows to accept each setting.
+        return SystemRoutingTable.WIN32SetInterfaceDNS(
+            APPLICATION_TUN2SOCKS_DEVICE_NAME, interfaceDNS, False, validate=False
+        )
+
     def _startApplicationTun2socks(
         self,
         attempt: _ConnectionStartAttempt,
@@ -2171,6 +2180,11 @@ class ConnectionManager(Mixins.CleanupOnExit):
             ):
                 return abortStart()
 
+            if not self._configureWindowsTunAdapterDNS():
+                self._lastStartError = WINDOWS_TUN_DNS_ERROR
+
+                return abortStart(WINDOWS_TUN_DNS_ERROR)
+
             # Handle user defined settings
             userInterfaceName = userPrimaryAdapterInterfaceName()
 
@@ -2206,23 +2220,7 @@ class ConnectionManager(Mixins.CleanupOnExit):
                 if userDisableInterfaceDNS != 'False':
                     SystemRoutingTable.WIN32SetInterfaceDNS(alias, '127.0.0.1', False)
 
-            # Handle user defined settings
-            userTunInterfaceDNS = userTunAdapterInterfaceDNS()
-
-            if userTunInterfaceDNS == '':
-                userTunInterfaceDNS = APPLICATION_TUN2SOCKS_INTERFACE_DNS_ADDRESS
-            else:
-                logger.info(
-                    f'got user defined TUN settings. '
-                    f'TunAdapterInterfaceDNS: {userTunInterfaceDNS}'
-                )
-
             SystemRoutingTable.addRelations()
-            SystemRoutingTable.WIN32SetInterfaceDNS(
-                APPLICATION_TUN2SOCKS_DEVICE_NAME,
-                userTunInterfaceDNS,
-                False,
-            )
             SystemRoutingTable.setDeviceGateway(
                 APPLICATION_TUN2SOCKS_DEVICE_NAME,
                 APPLICATION_TUN2SOCKS_IP_ADDRESS,

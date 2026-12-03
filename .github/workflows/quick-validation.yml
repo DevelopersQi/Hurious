@@ -217,6 +217,7 @@ jobs:
             tests.test_tun_settings_ui \
             tests.test_native_tun_semantics \
             tests.test_system_network_detection \
+            tests.test_frozenlib \
             tests.test_tun2socks_launch \
             tests.test_connection_startup_async \
             tests.test_runtime_lifecycle \

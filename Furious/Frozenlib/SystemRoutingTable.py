@@ -161,61 +161,77 @@ class SystemRoutingTable:
             return ''
 
     @staticmethod
-    def WIN32SetInterfaceDNS(name, address=None, dhcp=True):
-        """Return the win32 set interface DNS value."""
+    def WIN32SetInterfaceDNS(name, address=None, dhcp=True, *, validate=True) -> bool:
+        """Apply IPv4 DNS settings and report whether every command succeeded."""
         assert PLATFORM == 'Windows'
 
         try:
+            target = f'name={name}'
+            validation = f'validate={"yes" if validate else "no"}'
+            command = ['netsh', 'interface', 'ipv4']
             if dhcp:
-                result = runExternalCommand(
-                    f'netsh interface ip set dns name=\"{name}\" dhcp',
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    shell=True,
-                    check=True,
-                )
+                commands = [
+                    [*command, 'set', 'dnsservers', target, 'source=dhcp'],
+                ]
             else:
-                assert address is not None
+                if address is None:
+                    raise ValueError('at least one IPv4 DNS server is required')
                 addresses = [
-                    item.strip()
+                    ipaddress.IPv4Address(item.strip())
                     for item in str(address).replace(';', ',').split(',')
                     if item.strip()
                 ]
                 if not addresses:
-                    raise ValueError('at least one DNS server is required')
-                for dnsAddress in addresses:
-                    ipaddress.ip_address(dnsAddress)
+                    raise ValueError('at least one IPv4 DNS server is required')
 
+                commands = [
+                    [
+                        *command,
+                        'set',
+                        'dnsservers',
+                        target,
+                        'source=static',
+                        f'address={addresses[0]}',
+                        validation,
+                    ],
+                    *(
+                        [
+                            *command,
+                            'add',
+                            'dnsservers',
+                            target,
+                            f'address={dnsAddress}',
+                            f'index={index}',
+                            validation,
+                        ]
+                        for index, dnsAddress in enumerate(addresses[1:], start=2)
+                    ),
+                ]
+
+            for arguments in commands:
                 result = runExternalCommand(
-                    f'netsh interface ip set dns name=\"{name}\" static {addresses[0]}',
+                    arguments,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
-                    shell=True,
                     check=True,
+                    timeout=5,
                 )
-                for index, dnsAddress in enumerate(addresses[1:], start=2):
-                    result = runExternalCommand(
-                        f'netsh interface ip add dnsservers name=\"{name}\" '
-                        f'address={dnsAddress} index={index} validate=no',
-                        stdout=subprocess.PIPE,
-                        stderr=subprocess.PIPE,
-                        shell=True,
-                        check=True,
-                    )
         except subprocess.CalledProcessError as err:
             logger.error(
                 f'set interface \'{name}\' DNS failed. '
                 f'{dictRepr(err.returncode, err.stdout, err.stderr)}'
             )
         except Exception as ex:
-            # Any non-exit exceptions
-
             logger.error(f'set interface \'{name}\' DNS failed. {ex}')
         else:
             logger.info(
                 f'set interface \'{name}\' DNS success. address: {address}. dhcp: {dhcp}. '
                 f'{dictRepr(result.returncode, result.stdout, result.stderr)}'
             )
+
+            return True
+
+        return False
 
     @staticmethod
     def WIN32FlushDNSCache():

@@ -856,6 +856,13 @@ class ConnectionStartupAsyncTest(TestCase):
 
     def testWindowsTunStartsRuntimeBeforeObservingAndMutatingDevice(self):
         """Keep the Windows launch, device, then host-mutation sequence."""
+        self._checkWindowsTunDnsStartup(True)
+
+    def testWindowsTunDnsFailureRollsBackBeforeHostNetworkChanges(self):
+        """A rejected tunnel DNS setting cannot leave a connected runtime."""
+        self._checkWindowsTunDnsStartup(False)
+
+    def _checkWindowsTunDnsStartup(self, dnsAccepted):
         module = importlib.import_module('Furious.Service.ConnectionManager')
         server = self._server()
         primary = _Runtime()
@@ -881,6 +888,11 @@ class ConnectionStartupAsyncTest(TestCase):
             events.append('find-device')
 
             return True
+
+        def configureDNS(*args, **kwargs):
+            events.append('set-dns')
+
+            return dnsAccepted
 
         def addRelations():
             events.append('add-relations')
@@ -936,7 +948,8 @@ class ConnectionStartupAsyncTest(TestCase):
             mock.patch.object(
                 module.SystemRoutingTable,
                 'WIN32SetInterfaceDNS',
-            ),
+                side_effect=configureDNS,
+            ) as setDNS,
             mock.patch.object(
                 module.SystemRoutingTable,
                 'WIN32FlushDNSCache',
@@ -944,7 +957,7 @@ class ConnectionStartupAsyncTest(TestCase):
             mock.patch.object(
                 module.SystemRoutingTable,
                 'setDeviceGateway',
-            ),
+            ) as setGateway,
             mock.patch.object(
                 module.SystemRoutingTable,
                 'addRelations',
@@ -967,15 +980,38 @@ class ConnectionStartupAsyncTest(TestCase):
             )
 
             succeeded = []
+            failed = []
             operation.succeeded.connect(succeeded.append)
+            operation.failed.connect(
+                lambda _operation, message, _details: failed.append(message)
+            )
+            self.assertTrue(waitFor(lambda: bool(succeeded or failed)))
 
-            self.assertTrue(waitFor(lambda: bool(succeeded)))
-
+        self.assertEqual(events[:3], ['tun-start', 'find-device', 'set-dns'])
         self.assertEqual(
-            events[:3],
-            ['tun-start', 'find-device', 'add-relations'],
+            setDNS.call_args_list[0],
+            mock.call(
+                module.APPLICATION_TUN2SOCKS_DEVICE_NAME,
+                module.APPLICATION_TUN2SOCKS_INTERFACE_DNS_ADDRESS,
+                False,
+                validate=False,
+            ),
         )
-        self.assertEqual(manager.runtimes, [primary, tun])
+        if dnsAccepted:
+            self.assertEqual(failed, [])
+            self.assertEqual(events[-1], 'add-relations')
+            self.assertEqual(manager.runtimes, [primary, tun])
+            setGateway.assert_called_once()
+        else:
+            self.assertEqual(succeeded, [])
+            self.assertEqual(failed, [module.WINDOWS_TUN_DNS_ERROR])
+            self.assertEqual(manager.runtimes, [])
+            self.assertEqual(events, ['tun-start', 'find-device', 'set-dns'])
+            setDNS.assert_called_once()
+            setGateway.assert_not_called()
+            self.assertFalse(primary.isRunning())
+            self.assertFalse(tun.isRunning())
+            self.assertEqual((primary.stopCount, tun.stopCount), (1, 1))
 
     def testDarwinTunSurvivalPrecedesDnsAndRouteMutation(self):
         """Observe tun2socks survival before applying macOS host networking."""
@@ -1073,6 +1109,7 @@ class ConnectionStartupAsyncTest(TestCase):
             ),
         ):
             operation = manager.startAsync(
+
                 _Configuration(),
                 'Global',
                 deepcopy=False,
@@ -1108,7 +1145,6 @@ class ConnectionStartupAsyncTest(TestCase):
             self.assertEqual(runtime.stopCount, 1)
             self.assertEqual(runtime.disposeCount, 1)
             self.assertIsNone(manager._activeStartOperation)
-
 
     def testWfpTcpStartupNegotiatesUdpAddressFamiliesFromActualListeners(self):
         """Start UDP only on the families the TCP broker really opened."""

@@ -821,36 +821,78 @@ class MockedPlatformHelperTest(unittest.TestCase):
             stderr=subprocess.PIPE,
         )
 
-    def testDnsHelperUsesOnlyMockedCommands(self):
-        """Cover DNS command construction without changing host DNS settings."""
-        completed = subprocess.CompletedProcess(
-            ['netsh'],
-            0,
-            stdout=b'',
-            stderr=b'',
-        )
+    def testDnsHelperSetsBothResolversWithoutProbingTunnelReachability(self):
+        completed = subprocess.CompletedProcess(['netsh'], 0, b'', b'')
+        with (
+            mock.patch.object(SystemRoutingTableModule, 'PLATFORM', 'Windows'),
+            mock.patch.object(
+                SystemRoutingTableModule, 'runExternalCommand', return_value=completed
+            ) as run,
+        ):
+            self.assertTrue(
+                SystemRoutingTableModule.SystemRoutingTable.WIN32SetInterfaceDNS(
+                    'Fixture Adapter',
+                    address='192.0.2.53; 192.0.2.54',
+                    dhcp=False,
+                    validate=False,
+                )
+            )
 
+        args = dict(
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, timeout=5
+        )
+        run.assert_has_calls(
+            [
+                mock.call(
+                    [
+                        'netsh',
+                        'interface',
+                        'ipv4',
+                        'set',
+                        'dnsservers',
+                        'name=Fixture Adapter',
+                        'source=static',
+                        'address=192.0.2.53',
+                        'validate=no',
+                    ],
+                    **args,
+                ),
+                mock.call(
+                    [
+                        'netsh',
+                        'interface',
+                        'ipv4',
+                        'add',
+                        'dnsservers',
+                        'name=Fixture Adapter',
+                        'address=192.0.2.54',
+                        'index=2',
+                        'validate=no',
+                    ],
+                    **args,
+                ),
+            ]
+        )
+        self.assertEqual(run.call_count, 2)
+
+    def testDnsHelperReportsPartialFailureAndValidatesAllInputBeforeWriting(self):
+        completed = subprocess.CompletedProcess(['netsh'], 0, b'', b'')
+        failure = subprocess.CalledProcessError(1, ['netsh'], b'', b'fixture error')
         with (
             mock.patch.object(SystemRoutingTableModule, 'PLATFORM', 'Windows'),
             mock.patch.object(
                 SystemRoutingTableModule,
                 'runExternalCommand',
-                return_value=completed,
+                side_effect=[completed, failure],
             ) as run,
         ):
-            SystemRoutingTableModule.SystemRoutingTable.WIN32SetInterfaceDNS(
-                'Fixture Adapter',
-                address='192.0.2.53',
-                dhcp=False,
+            configure = SystemRoutingTableModule.SystemRoutingTable.WIN32SetInterfaceDNS
+            self.assertFalse(configure('Fixture Adapter', '192.0.2.53,invalid', False))
+            run.assert_not_called()
+            self.assertFalse(
+                configure('Fixture Adapter', '192.0.2.53,192.0.2.54', False)
             )
-
-        run.assert_called_once_with(
-            'netsh interface ip set dns name="Fixture Adapter" static 192.0.2.53',
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            shell=True,
-            check=True,
-        )
+            self.assertEqual(run.call_count, 2)
 
     def testSessionHelperUsesOnlyMockedNativeModule(self):
         """Cover session startup and shutdown without host-session monitoring."""

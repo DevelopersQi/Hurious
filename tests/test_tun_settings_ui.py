@@ -234,12 +234,6 @@ class TUNSettingsUITest(unittest.TestCase):
         self.assertIn('getPrimaryAdapterInfo()', source)
         self.assertIn('Storage.persistUserTUNSettings()', source)
 
-    def test_windows_tun_dns_supports_primary_and_secondary_resolvers(self):
-        source = read_source('Furious/Frozenlib/SystemRoutingTable.py')
-        self.assertIn('netsh interface ip set dns', source)
-        self.assertIn('netsh interface ip add dnsservers', source)
-        self.assertIn('enumerate(addresses[1:], start=2)', source)
-
     def test_settings_categories_separate_tun_dns_from_system_proxy(self):
         source = read_source('Furious/Window/SettingsPage.py')
         self.assertIn("self.tunSection = _SettingsSection(_('TUN & DNS'))", source)
