@@ -127,6 +127,57 @@ def _initializeSettingsSandbox():
     return root
 
 
+def canonicalSettingsPath(path) -> Path:
+    """Resolve filesystem aliases so Windows short and long paths compare equally."""
+    resolved = Path(path).resolve()
+
+    if os.name != 'nt':
+        return resolved
+
+    # GetLongPathNameW resolves existing path components. Preserve any
+    # not-yet-created suffix while resolving the deepest existing ancestor.
+    missingParts = []
+    existing = resolved
+
+    while not existing.exists() and existing.parent != existing:
+        missingParts.append(existing.name)
+        existing = existing.parent
+
+    try:
+        getLongPathName = ctypes.WinDLL(
+            'kernel32',
+            use_last_error=True,
+        ).GetLongPathNameW
+        getLongPathName.argtypes = (
+            ctypes.c_wchar_p,
+            ctypes.c_wchar_p,
+            ctypes.c_uint32,
+        )
+        getLongPathName.restype = ctypes.c_uint32
+
+        buffer = ctypes.create_unicode_buffer(32768)
+        length = getLongPathName(str(existing), buffer, len(buffer))
+
+        if not length:
+            return resolved
+
+        if length >= len(buffer):
+            buffer = ctypes.create_unicode_buffer(length + 1)
+            length = getLongPathName(str(existing), buffer, len(buffer))
+
+            if not length or length >= len(buffer):
+                return resolved
+
+        canonical = Path(buffer.value)
+
+        for part in reversed(missingParts):
+            canonical /= part
+
+        return canonical
+    except (AttributeError, OSError):
+        return resolved
+
+
 def settingsSandboxPath() -> Path:
     """Return the suite-owned root containing every test QSettings file."""
     return _initializeSettingsSandbox()
@@ -134,12 +185,24 @@ def settingsSandboxPath() -> Path:
 
 def assertIsolatedSettings(settings: QtCore.QSettings):
     """Raise when *settings* resolves outside the suite-owned sandbox."""
-    settingsPath = Path(settings.fileName()).resolve()
-    sandbox = settingsSandboxPath()
+    settingsPath = canonicalSettingsPath(settings.fileName())
+    sandbox = canonicalSettingsPath(settingsSandboxPath())
 
-    if settingsPath != sandbox and sandbox not in settingsPath.parents:
+    normalizedPath = os.path.normcase(os.path.normpath(str(settingsPath)))
+    normalizedSandbox = os.path.normcase(os.path.normpath(str(sandbox)))
+
+    try:
+        isWithinSandbox = (
+            os.path.commonpath((normalizedPath, normalizedSandbox))
+            == normalizedSandbox
+        )
+    except ValueError:
+        isWithinSandbox = False
+
+    if not isWithinSandbox:
         raise AssertionError(
-            f'test QSettings escaped sandbox: {settingsPath} (root: {sandbox})'
+            'test QSettings escaped sandbox: '
+            f'{settings.fileName()} (canonical: {settingsPath}; root: {sandbox})'
         )
 
 

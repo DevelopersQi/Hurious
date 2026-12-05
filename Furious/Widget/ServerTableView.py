@@ -776,7 +776,7 @@ class ServerTableView(
             return
 
         self._columnResizePending = True
-        QtCore.QTimer.singleShot(0, self._resizeContentColumns)
+        singleShotWeakly(0, self, '_resizeContentColumns')
 
     @QtCore.Slot()
     def _resizeContentColumns(self):

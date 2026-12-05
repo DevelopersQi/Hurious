@@ -61,6 +61,7 @@ from tests.support import (
 
 from contextlib import ExitStack, contextmanager
 
+import sys
 import unittest
 import weakref
 
@@ -202,6 +203,24 @@ class ServerTableQtInteractionTest(unittest.TestCase):
         table.cleanup()
         table.close()
         table.deleteLater()
+
+    def testDeferredColumnResizeDoesNotCallDestroyedTable(self):
+        """Ignore queued column measurement after Qt destroys its table receiver."""
+        with isolatedSettings():
+            table = self._table(('target',))
+            callbackErrors = []
+            originalExceptionHook = sys.excepthook
+
+            try:
+                sys.excepthook = lambda *args: callbackErrors.append(args)
+                table._scheduleContentColumnResize()
+                self._destroyTable(table)
+                processQtEvents()
+            finally:
+                sys.excepthook = originalExceptionHook
+
+            self.assertFalse(isValid(table))
+            self.assertEqual(callbackErrors, [])
 
     def _clickProxyRow(self, table, row, modifiers=QtCore.Qt.NoModifier):
         """Select one visible row through the viewport's real mouse path."""

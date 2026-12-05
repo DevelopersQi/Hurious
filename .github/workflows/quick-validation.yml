@@ -214,6 +214,7 @@ jobs:
           python -m unittest \
             tests.test_hysteria2_stats \
             tests.test_isolation_and_navigation \
+            tests.test_qt_interactions.ServerTableQtInteractionTest.testDeferredColumnResizeDoesNotCallDestroyedTable \
             tests.test_qt_interactions.SharedSettingsQtWorkflowTest.testHomeConnectResolvesSelectionBeforeToggling \
             tests.test_qt_interactions.SharedSettingsQtWorkflowTest.testHomeConnectUsesImportedProfileWhenNoSelection \
             tests.test_qt_interactions.ProfileMutationBatchTest.testRealParserImportsValidProfilesAmongInvalidInputs \

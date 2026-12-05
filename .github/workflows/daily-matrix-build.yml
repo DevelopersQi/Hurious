@@ -642,6 +642,7 @@ jobs:
             Deploy.py \
             Furious/Actions/Import.py \
             Furious/Widget/ConnectionButton.py \
+            Furious/Widget/ServerTableView.py \
             Furious/Window/HomePage.py \
             Furious/Frozenlib/SystemNetwork.py \
             Furious/Qt/SystemNetworkInfo.py \
@@ -661,6 +662,8 @@ jobs:
             tests.test_native_tun_semantics \
             tests.test_tun2socks_launch \
             tests.test_tun_settings_ui \
+            tests.test_isolation_and_navigation.TestHarnessIsolationTest.testWindowsShortAndLongSettingsPathsShareCanonicalIdentity \
+            tests.test_qt_interactions.ServerTableQtInteractionTest.testDeferredColumnResizeDoesNotCallDestroyedTable \
             tests.test_qt_interactions.SharedSettingsQtWorkflowTest.testHomeConnectResolvesSelectionBeforeToggling \
             tests.test_qt_interactions.SharedSettingsQtWorkflowTest.testHomeConnectUsesImportedProfileWhenNoSelection \
             tests.test_qt_interactions.ProfileMutationBatchTest.testRealParserImportsValidProfilesAmongInvalidInputs \

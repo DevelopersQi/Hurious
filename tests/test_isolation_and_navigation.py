@@ -25,11 +25,15 @@ from PySide6 import QtCore
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QPushButton, QVBoxLayout, QWidget
 
+import ctypes
+import os
+
 from pathlib import Path
 
 from tests.support import (
     application,
     assertIsolatedSettings,
+    canonicalSettingsPath,
     collectAtBoundary,
     isolatedSettings,
     processQtEvents,
@@ -58,8 +62,6 @@ class TestHarnessIsolationTest(unittest.TestCase):
 
             assertIsolatedSettings(outer)
 
-            self.assertIn(settingsSandboxPath(), Path(outer.fileName()).parents)
-
             with isolatedSettings() as inner:
                 innerIdentity = (app.organizationName(), app.applicationName())
 
@@ -87,7 +89,38 @@ class TestHarnessIsolationTest(unittest.TestCase):
 
         assertIsolatedSettings(settings)
 
-        self.assertIn(settingsSandboxPath(), Path(settings.fileName()).parents)
+
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows short-path alias test')
+    def testWindowsShortAndLongSettingsPathsShareCanonicalIdentity(self):
+        """Treat an 8.3 user-profile path as the same sandbox as its long path."""
+        root = settingsSandboxPath()
+        getShortPathName = ctypes.WinDLL(
+            'kernel32',
+            use_last_error=True,
+        ).GetShortPathNameW
+        getShortPathName.argtypes = (
+            ctypes.c_wchar_p,
+            ctypes.c_wchar_p,
+            ctypes.c_uint32,
+        )
+        getShortPathName.restype = ctypes.c_uint32
+
+        buffer = ctypes.create_unicode_buffer(32768)
+        length = getShortPathName(str(root), buffer, len(buffer))
+
+        if not length:
+            self.skipTest('Windows volume does not expose an 8.3 alias')
+
+        shortPath = Path(buffer.value)
+
+        if os.path.normcase(str(shortPath)) == os.path.normcase(str(root)):
+            self.skipTest('Windows returned no distinct short-path alias')
+
+        self.assertEqual(
+            canonicalSettingsPath(shortPath),
+            canonicalSettingsPath(root),
+        )
 
 
 class NavigationBehaviorTest(unittest.TestCase):
