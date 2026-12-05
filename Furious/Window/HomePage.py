@@ -748,7 +748,7 @@ class HomePage(Mixins.QTranslatable, QMainWindow):
         self.pageTitleLabel.setObjectName('HomePageTitle')
 
         self.connectButton = ConnectionButton(
-            self.activateSelectedServerForConnection,
+            self.prepareServerForConnection,
             parent=self,
         )
 
@@ -977,23 +977,45 @@ class HomePage(Mixins.QTranslatable, QMainWindow):
             len(self.userServersQTableWidget.selectedIndex)
         )
 
-    def activateSelectedServerForConnection(self) -> bool:
-        """Activate exactly one selected server before requesting connection."""
-        indexes = self.userServersQTableWidget.selectedIndex
+    def prepareServerForConnection(self) -> bool:
+        """Resolve Home's connection target without changing controller state."""
+        table = self.userServersQTableWidget
+        indexes = table.selectedIndex
+        servers = Storage.UserServers()
 
-        if not indexes:
-            # No row is selected: keep the profile already activated in storage.
-            activeIndex = Storage.UserActivatedItemIndex()
-            return 0 <= activeIndex < len(Storage.UserServers())
-
-        if len(indexes) != 1:
+        if len(indexes) > 1:
             return False
 
-        self.userServersQTableWidget.activateSelectedServer()
+        if not servers:
+            # Let the shared controller show the existing import/add guidance.
+            return True
 
-        AppRoutingController().refresh()
+        activeRow = Storage.UserActivatedItemIndex()
+        if indexes:
+            sourceRow = indexes[0]
+        else:
+            sourceRow = activeRow
+            if not 0 <= sourceRow < len(servers):
+                sourceRow = table.sourceRowFromProxyRow(0)
+                if not 0 <= sourceRow < len(servers):
+                    self.statusBar().showMessage(
+                        _('No profiles match the current filters.'), 5000
+                    )
 
-        return Storage.UserActivatedItemIndex() == indexes[0]
+                    return False
+
+        if not 0 <= sourceRow < len(servers):
+            return False
+
+        if sourceRow != activeRow:
+            # Use the table's activation boundary, not its double-click handler.
+            # activeServerChanged refreshes the routing selector before toggle.
+            table.activateItemByIndex(sourceRow, True)
+
+        if not indexes:
+            table.scrollToActivatedItem()
+
+        return Storage.UserActivatedItemIndex() == sourceRow
 
     @QtCore.Slot(str)
     def handleUserServersSearchTextChanged(self, text: str):

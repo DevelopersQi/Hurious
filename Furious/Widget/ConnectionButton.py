@@ -37,12 +37,12 @@ class ConnectionButton(AppQPushButton):
 
     def __init__(
         self,
-        activateSelected: Callable[[], bool],
+        prepareProfile: Callable[[], bool],
         parent=None,
     ):
         """Bind Home presentation and selection policy to the controller."""
         self.controller = AppConnectionController()
-        self.activateSelected = activateSelected
+        self.prepareProfile = prepareProfile
         self._selectionCount = 0
 
         super().__init__(parent, useQSetDisabled=False)
@@ -81,7 +81,7 @@ class ConnectionButton(AppQPushButton):
         )
 
         if state is ConnectionState.Disconnected:
-            # With no explicit selection, connect the already activated profile.
+            # With no selection, Home can resolve a default at click time.
             enabled = self._selectionCount <= 1
         elif state is ConnectionState.Connected:
             # Disconnect always targets the active connection, not selection.
@@ -97,12 +97,7 @@ class ConnectionButton(AppQPushButton):
         state = self.controller.state
 
         if state is ConnectionState.Disconnected:
-            # With no highlighted row, connect the currently activated profile.
-            # A single selected row is first made active; multiple rows remain
-            # disabled by syncPresentation().
-            if self._selectionCount == 1 and not self.activateSelected():
-                return
-            if self._selectionCount > 1:
+            if self._selectionCount > 1 or not self.prepareProfile():
                 return
 
             self.controller.toggle()

@@ -1190,6 +1190,79 @@ class SharedSettingsQtWorkflowTest(unittest.TestCase):
                 connection.deleteLater()
                 routing.deleteLater()
 
+    def testHomeConnectResolvesSelectionBeforeToggling(self):
+        """Click Connect with no selection, an explicit selection, and an empty filter."""
+        with isolatedSettings():
+            AppSettings.set('Language', 'EN')
+            settings = SettingsController()
+            connection = _ConnectionControllerFixture()
+            routing = _RoutingControllerFixture(
+                (RoutingOption('default', 'Default'),), 'default'
+            )
+            alpha = ServerTableQtInteractionTest._profile('alpha')
+            zulu = ServerTableQtInteractionTest._profile('zulu')
+            Storage.UserServers().extend((zulu, alpha))
+
+            targets = []
+
+            def toggle():
+                index = Storage.UserActivatedItemIndex()
+                targets.append(Storage.UserServers()[index] if index >= 0 else None)
+
+            connection.toggle = toggle
+
+            try:
+                with self._home(settings, connection, routing) as home:
+                    home.resize(1000, 600)
+                    home.show()
+                    processQtEvents()
+                    table = home.userServersQTableWidget
+                    table.clearSelection()
+                    AppSettings.set('ActivatedItemIndex', '-1')
+                    # Search excludes the first repository row. The fallback
+                    # must map the first visible row back to the right profile.
+                    table.search('alpha')
+                    processQtEvents()
+
+                    QTest.mouseClick(home.connectButton, QtCore.Qt.LeftButton)
+                    self.assertEqual(targets, [alpha])
+                    self.assertEqual(table.selectedIndex, [1])
+
+                    table.clearSearch()
+                    table.clearSelection()
+                    QTest.mouseClick(home.connectButton, QtCore.Qt.LeftButton)
+                    self.assertEqual(targets, [alpha, alpha])
+                    self.assertEqual(table.selectedIndex, [1])
+
+                    table.selectMultipleRows([0], clearCurrentSelection=True)
+                    table.doubleClickedFlag = True
+                    QTest.mouseClick(home.connectButton, QtCore.Qt.LeftButton)
+                    self.assertEqual(targets, [alpha, alpha, zulu])
+
+                    table.clearSelection()
+                    AppSettings.set('ActivatedItemIndex', '-1')
+                    table.search('no such profile')
+                    processQtEvents()
+                    QTest.mouseClick(home.connectButton, QtCore.Qt.LeftButton)
+                    self.assertEqual(targets, [alpha, alpha, zulu])
+                    self.assertEqual(Storage.UserActivatedItemIndex(), -1)
+                    self.assertIn(
+                        'No profiles match', home.statusBar().currentMessage()
+                    )
+
+                    table.clearSearch()
+                    table.deleteItemByIndex(
+                        [0, 1], showTrayMessage=False, showProgress=False
+                    )
+                    processQtEvents()
+                    QTest.mouseClick(home.connectButton, QtCore.Qt.LeftButton)
+                    self.assertEqual(targets, [alpha, alpha, zulu, None])
+                    self.assertIn('No profiles yet', home.emptyStateLabel.text())
+            finally:
+                settings.deleteLater()
+                connection.deleteLater()
+                routing.deleteLater()
+
     def testHomeTunModeLabelExplainsMissingAdministratorPrivilege(self):
         """Use the same privilege-aware TUN presentation as Settings."""
         with (

@@ -214,6 +214,8 @@ jobs:
           python -m unittest \
             tests.test_hysteria2_stats \
             tests.test_isolation_and_navigation \
+            tests.test_qt_interactions.SharedSettingsQtWorkflowTest.testHomeConnectResolvesSelectionBeforeToggling \
+            tests.test_ui_behavior.SharedConnectionPresentationTest \
             tests.test_tun_settings_ui \
             tests.test_native_tun_semantics \
             tests.test_system_network_detection \

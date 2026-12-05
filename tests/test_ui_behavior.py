@@ -2810,9 +2810,19 @@ class SharedConnectionPresentationTest(unittest.TestCase):
 
             self.assertTrue(home.isEnabled())
 
+            activation.return_value = False
             home.click()
+            activation.assert_called_once()
             toggle.assert_not_called()
 
+            activation.reset_mock()
+            activation.return_value = True
+            home.click()
+            activation.assert_called_once()
+            toggle.assert_called_once()
+
+            activation.reset_mock()
+            toggle.reset_mock()
             home.setSelectionCount(2)
 
             self.assertFalse(home.isEnabled())
