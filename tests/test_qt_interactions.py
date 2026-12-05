@@ -1263,6 +1263,62 @@ class SharedSettingsQtWorkflowTest(unittest.TestCase):
                 connection.deleteLater()
                 routing.deleteLater()
 
+    def testHomeConnectUsesImportedProfileWhenNoSelection(self):
+        """Connect a real imported share-link profile after the table selection clears."""
+        registry = PluginRegistry()
+        registry.register(XrayPlugin())
+
+        with isolatedSettings():
+            AppSettings.set('Language', 'EN')
+            settings = SettingsController()
+            connection = _ConnectionControllerFixture()
+            routing = _RoutingControllerFixture(
+                (RoutingOption('default', 'Default'),), 'default'
+            )
+            targets = []
+
+            def toggle():
+                index = Storage.UserActivatedItemIndex()
+                profiles = Storage.UserServers()
+                targets.append(profiles[index] if 0 <= index < len(profiles) else None)
+
+            connection.toggle = toggle
+
+            try:
+                with self._home(settings, connection, routing) as home:
+                    with (
+                        mock.patch(
+                            'Furious.Plugins.Profile.getPluginRegistry',
+                            return_value=registry,
+                        ),
+                        mock.patch(
+                            'Furious.Actions.Import.AppMainWindow',
+                            return_value=home,
+                        ),
+                        mock.patch('Furious.Actions.Import.MBoxImportSuccess') as success,
+                    ):
+                        importURIs('socks://example.test:1080#imported')
+
+                        self.assertEqual(len(Storage.UserServers()), 1)
+                        imported = Storage.UserServers()[0]
+                        self.assertTrue(imported.isValid())
+                        success.return_value.open.assert_called_once()
+
+                        table = home.userServersQTableWidget
+                        table.clearSelection()
+                        AppSettings.set('ActivatedItemIndex', '-1')
+
+                        QTest.mouseClick(home.connectButton, QtCore.Qt.LeftButton)
+                        processQtEvents()
+
+                        self.assertEqual(targets, [imported])
+                        self.assertEqual(table.selectedIndex, [0])
+                        self.assertEqual(Storage.UserActivatedItemIndex(), 0)
+            finally:
+                settings.deleteLater()
+                connection.deleteLater()
+                routing.deleteLater()
+
     def testHomeTunModeLabelExplainsMissingAdministratorPrivilege(self):
         """Use the same privilege-aware TUN presentation as Settings."""
         with (

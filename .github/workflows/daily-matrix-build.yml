@@ -32,8 +32,13 @@ on:
       - .github/workflows/daily-matrix-build.yml
       - Deploy.py
       - Furious/Window/MainWindow.py
+      - Furious/Window/HomePage.py
+      - Furious/Widget/ConnectionButton.py
+      - Furious/Actions/Import.py
       - Furious/Frozenlib/Version.py
       - Furious/Widget/ServerTableView.py
+      - tests/test_qt_interactions.py
+      - tests/test_ui_behavior.py
       - Windows/Wfp/**
       - Furious/Application/DesktopApplication.py
       - Furious/Repository/Storage.py
@@ -635,8 +640,13 @@ jobs:
         run: |
           python -m py_compile \
             Deploy.py \
+            Furious/Actions/Import.py \
+            Furious/Widget/ConnectionButton.py \
+            Furious/Window/HomePage.py \
             Furious/Frozenlib/SystemNetwork.py \
             Furious/Qt/SystemNetworkInfo.py \
+            tests/test_qt_interactions.py \
+            tests/test_ui_behavior.py \
             Furious/Window/TunSettingsDialog.py \
             Furious/Backends/Xray/TunSettingsDialog.py \
             Furious/Backends/Hysteria2/TunSettingsDialog.py \
@@ -651,6 +661,11 @@ jobs:
             tests.test_native_tun_semantics \
             tests.test_tun2socks_launch \
             tests.test_tun_settings_ui \
+            tests.test_qt_interactions.SharedSettingsQtWorkflowTest.testHomeConnectResolvesSelectionBeforeToggling \
+            tests.test_qt_interactions.SharedSettingsQtWorkflowTest.testHomeConnectUsesImportedProfileWhenNoSelection \
+            tests.test_qt_interactions.ProfileMutationBatchTest.testRealParserImportsValidProfilesAmongInvalidInputs \
+            tests.test_qt_interactions.ProfileMutationBatchTest.testSmallImportRetainsInvalidInputAndFailureBehavior \
+            tests.test_qt_interactions.ProfileMutationBatchTest.testImportCoalescesRowsAndProgressWithoutLosingInvalidInputPositions \
             -v
       - name: Verify Linux application imports without WebEngine
         if: runner.os == 'Linux'
