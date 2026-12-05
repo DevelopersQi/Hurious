@@ -41,6 +41,7 @@ from Furious.Plugins import (
     CoreRuntimeStartup,
     PreparedRuntime,
     TUNPreparationError,
+    TUNUnavailableError,
     getPluginRegistry,
 )
 from Furious.Qt.Signals import connectWeakly, singleShotWeakly
@@ -1741,10 +1742,16 @@ class ConnectionManager(Mixins.CleanupOnExit):
             'official.hysteria2': 'hysteria2',
         }.get(factoryId)
 
-        if tunBackend == 'auto' and automaticBackend:
-            pluginTUN = registry.prepareTUN(config, automaticBackend)
-        elif tunBackend == 'auto':
-            pluginTUN = registry.prepareTUN(config)
+        nativeUnavailable = None
+        if tunBackend == 'auto':
+            try:
+                if automaticBackend:
+                    pluginTUN = registry.prepareTUN(config, automaticBackend)
+                else:
+                    pluginTUN = registry.prepareTUN(config)
+            except TUNUnavailableError as error:
+                nativeUnavailable = error
+                pluginTUN = False
         else:
             pluginTUN = registry.prepareTUN(config, tunBackend)
 
@@ -1763,6 +1770,22 @@ class ConnectionManager(Mixins.CleanupOnExit):
             return True, False
 
         useAppTun2socks = registry.usesApplicationTun2socks(config)
+
+        if nativeUnavailable is not None:
+            # Tun2socks needs a configured SOCKS listener from the same core.
+            # Do not substitute an empty endpoint or override a custom TUN.
+            try:
+                host, port = parseHostPort(config.socksProxy())
+                hasSocks = bool(host and port and int(port) > 0)
+            except (AttributeError, TypeError, ValueError):
+                hasSocks = False
+
+            if not useAppTun2socks or not hasSocks:
+                if useAppTun2socks and not hasSocks:
+                    logger.warning('Auto TUN fallback requires a valid SOCKS endpoint')
+                raise nativeUnavailable
+
+            logger.info('Native TUN unavailable during preparation; trying Tun2socks')
 
         if not useAppTun2socks and tunBackend == 'auto':
             raise TUNPreparationError(

@@ -49,6 +49,7 @@ from .API import (
     TrafficStatsMonitor,
     TrafficStatsProvider,
     TUNPreparationError,
+    TUNUnavailableError,
 )
 from .Profile import (
     blankConfiguration,
@@ -100,6 +101,7 @@ __all__ = [
     'TrafficStatsMonitor',
     'TrafficStatsProvider',
     'TUNPreparationError',
+    'TUNUnavailableError',
     'blankConfiguration',
     'blankProfile',
     'configurationFromAny',

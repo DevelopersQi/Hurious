@@ -624,6 +624,58 @@ class Hysteria2NativeTUNTest(unittest.TestCase):
         self.assertEqual(manager.activeTUNBackend, 'hysteria2')
         registry.usesApplicationTun2socks.assert_not_called()
 
+    def testAutomaticBackendFallsBackWhenNativeRouteCannotBePrepared(self):
+        """Use host TUN only for Auto; an explicit native choice still fails."""
+        original = self.configuration(nativeTUN=False)
+        original.setSocksProxy('127.0.0.1:10808')
+        registry = PluginRegistry()
+        registry.factoryForConfig = mock.Mock(return_value=self.factory)
+        manager = _RecordingConnectionManager()
+
+        with (
+            mock.patch.object(Hysteria2PluginModule, 'PLATFORM', 'Windows'),
+            mock.patch.object(
+                Hysteria2PluginModule, 'getHysteria2TUNSettings', return_value={}
+            ),
+            mock.patch.object(
+                Hysteria2PluginModule,
+                'resolveHysteria2ServerAddresses',
+                return_value=[],
+            ),
+            mock.patch(
+                'Furious.Service.ConnectionManager.SystemRuntime.isTUNMode',
+                return_value=True,
+            ),
+            mock.patch(
+                'Furious.Service.ConnectionManager.getPluginRegistry',
+                return_value=registry,
+            ),
+            mock.patch(
+                'Furious.Service.ConnectionManager.AppSettings.get', return_value='auto'
+            ) as settings,
+            mock.patch.object(
+                manager, '_startApplicationTun2socks', return_value=True
+            ) as startTun,
+        ):
+            self.assertTrue(manager.start(original, 'Global'))
+            startTun.assert_called_once()
+            self.assertEqual(manager.activeTUNBackend, 'tun2socks')
+            self.assertEqual(manager.runtimeConfiguration, original)
+            self.assertNotIn('tun', original)
+            manager.cleanup()
+
+            startTun.reset_mock()
+            httpOnly = self.configuration(nativeTUN=False)
+            self.assertFalse(manager.start(httpOnly, 'Global'))
+            self.assertIn('no manual route exclusion', manager.lastStartError)
+            startTun.assert_not_called()
+
+            settings.return_value = 'hysteria2'
+            self.assertFalse(manager.start(original, 'Global'))
+            startTun.assert_not_called()
+            self.assertIn('no manual route exclusion', manager.lastStartError)
+            self.assertIsNone(manager.activeTUNBackend)
+
     def testConnectionManagerDoesNotPairCustomTUNWithTun2socks(self):
         """Stop host tun2socks selection once Hysteria 2 owns native TUN."""
         original = self.configuration(nativeTUN=True)

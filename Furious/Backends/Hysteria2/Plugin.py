@@ -63,7 +63,7 @@ class Hysteria2CoreRuntimeFactory(CoreRuntimeFactory):
         # the legacy preference is off; an enabled preference must fail
         # clearly rather than silently changing the requested backend.
         if PLATFORM == 'Linux' and not SystemRuntime.isAdmin():
-            raise TUNPreparationError(
+            raise TUNUnavailableError(
                 'Hysteria 2 native TUN requires Linux superuser privileges'
             )
 
@@ -73,7 +73,7 @@ class Hysteria2CoreRuntimeFactory(CoreRuntimeFactory):
         hasManualExclusions = bool(route.get('ipv4Exclude') or route.get('ipv6Exclude'))
 
         if not serverAddresses and not hasManualExclusions:
-            raise TUNPreparationError(
+            raise TUNUnavailableError(
                 'Hysteria 2 native TUN cannot start because '
                 'the server address could not be resolved and no manual route '
                 'exclusion is configured'
@@ -105,7 +105,7 @@ class Hysteria2CoreRuntimeFactory(CoreRuntimeFactory):
             return True
 
         if PLATFORM == 'Linux' and not SystemRuntime.isAdmin():
-            raise TUNPreparationError(
+            raise TUNUnavailableError(
                 'Hysteria 2 native TUN requires Linux superuser privileges'
             )
 
@@ -115,7 +115,7 @@ class Hysteria2CoreRuntimeFactory(CoreRuntimeFactory):
         hasManualExclusions = bool(route.get('ipv4Exclude') or route.get('ipv6Exclude'))
 
         if not serverAddresses and not hasManualExclusions:
-            raise TUNPreparationError(
+            raise TUNUnavailableError(
                 'Hysteria 2 native TUN cannot start because '
                 'the server address could not be resolved and no manual route '
                 'exclusion is configured'

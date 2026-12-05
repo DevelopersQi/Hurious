@@ -1044,8 +1044,8 @@ class PluginRegistry:
 
             return handled
         except TUNPreparationError:
-            # A managed native-TUN request must fail the connection rather than
-            # silently changing the user's selected networking implementation.
+            # Preserve the typed outcome; only the caller knows whether
+            # the user requested Auto or an explicit backend.
             raise
         except Exception as ex:
             # Any non-exit exceptions

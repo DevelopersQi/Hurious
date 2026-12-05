@@ -53,6 +53,7 @@ __all__ = [
     'TrafficStatsMonitor',
     'TrafficStatsProvider',
     'TUNPreparationError',
+    'TUNUnavailableError',
 ]
 
 PLUGIN_API_VERSION = 3
@@ -60,6 +61,13 @@ PLUGIN_API_VERSION = 3
 
 class TUNPreparationError(RuntimeError):
     """Report that requested native TUN cannot be prepared safely."""
+
+
+class TUNUnavailableError(TUNPreparationError):
+    """Report unavailable native TUN before mutating config or host state.
+
+    Auto mode may try another TUN implementation; explicit choices still fail.
+    """
 
 
 class CapabilityKind(str, Enum):
@@ -450,7 +458,8 @@ class CoreRuntimeFactory(PluginCapability):
         when host-managed native TUN is disabled.  Proxy-only operations strip
         native TUN explicitly in their own preparation method instead.  Raise
         ``TUNPreparationError`` when requested managed TUN cannot be prepared
-        safely; the host must not silently choose another TUN implementation.
+        safely. Use its subclass ``TUNUnavailableError`` only for unavailability
+        detected before mutation, so Auto can consider an alternative.
         """
         return False
 

@@ -41,8 +41,9 @@ capability definitions, atomic registration, dispatch, and plugin lifecycle; bac
   The registry's existing synchronous `startCoreRuntime()` wrapper separately returns runtime/success for
   compatibility; preserve ownership on start failure.
 - `TUNPreparationError` is the explicit terminal native-TUN failure contract. Other provider exceptions currently
-  log and return an unhandled result; required TUN rejection must use the typed error rather than assume all
-  exceptions stop fallback. Optional capabilities may be absent; an External Core need not implement statistics or
+  log and return an unhandled result. Its `TUNUnavailableError` subtype is only for unavailability detected before
+  any config or host mutation; the connection manager may try Tun2socks only for Auto and with a compatible profile.
+  Optional capabilities may be absent; an External Core need not implement statistics or
   download probes.
 - Frozen result envelopes are not recursively immutable: embedded configuration/metadata mappings still require copy
   isolation before mutation or worker handoff.

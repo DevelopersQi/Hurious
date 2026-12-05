@@ -200,27 +200,15 @@ class TUNSettingsUITest(unittest.TestCase):
                 self.assertIn(key, catalogue)
                 self.assertTrue(catalogue[key].get('ZH'))
 
-    def test_automatic_tun_backend_matches_the_active_core(self):
+    def test_automatic_tun_backend_is_default_in_settings(self):
         settings = read_source('Furious/Controllers/SettingsController.py')
         self.assertIn("default='auto'", settings)
-        self.assertIn("validRange=[value for _label, value in TUN_BACKEND_OPTIONS]", settings)
+        self.assertIn(
+            "validRange=[value for _label, value in TUN_BACKEND_OPTIONS]", settings
+        )
 
         page = read_source('Furious/Window/SettingsPage.py')
         self.assertIn("selectedBackend = 'auto'", page)
-
-        source = read_source('Furious/Service/ConnectionManager.py')
-        self.assertIn("'official.xray': 'xray'", source)
-        self.assertIn("'official.hysteria2': 'hysteria2'", source)
-        self.assertIn(
-            "if tunBackend == 'auto' and automaticBackend:",
-            source,
-        )
-        self.assertIn(
-            'pluginTUN = registry.prepareTUN(config, automaticBackend)',
-            source,
-        )
-        self.assertIn('if not useAppTun2socks and tunBackend == \'auto\':', source)
-        self.assertIn('raise TUNPreparationError(', source)
 
     def test_tun2socks_defaults_are_initialized_before_first_connection(self):
         source = read_source('Furious/Application/DesktopApplication.py')
